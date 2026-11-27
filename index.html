@@ -1,0 +1,1767 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โหวตแบบเสื้อที่ใช่ (เรียลไทม์)</title>
+
+    <!-- Google Fonts: Prompt สำหรับภาษาไทยที่ทันสมัยและอ่านง่าย -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* แอนิเมชันปุ่มเด้งตอนกดโหวต */
+        @keyframes votePop {
+            0% { transform: scale(1); }
+            40% { transform: scale(0.93); }
+            75% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .animate-vote-pop {
+            animation: votePop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* แอนิเมชันเปิด Modal */
+        @keyframes modalIn {
+            from { opacity: 0; transform: scale(0.95) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal-in {
+            animation: modalIn 0.24s ease-out forwards;
+        }
+
+        /* แอนิเมชัน Toast */
+        @keyframes toastIn {
+            from { opacity: 0; transform: translate(-50%, 20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .animate-toast-in {
+            animation: toastIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* แถบ Progress Bar เคลื่อนไหวนุ่มนวล */
+        .progress-fill {
+            transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* เงาการ์ดแบบนุ่มนวล */
+        .shirt-card {
+            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+        }
+        .shirt-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 16px 32px -12px rgba(30, 41, 59, 0.12);
+        }
+
+        /* สถานะลากไฟล์มาวาง (Drag & Drop) */
+        .drag-over {
+            outline: 3px dashed #4f46e5 !important;
+            outline-offset: -6px;
+            background-color: #eef2ff !important;
+        }
+
+        /* Canvas สำหรับเอฟเฟกต์คอนเฟตติ */
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-800">
+
+    <!-- Canvas สำหรับแสดงคอนเฟตติตอนกดโหวต -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Input ซ่อนสำหรับอัปโหลดรูปภาพ -->
+    <input type="file" id="hidden-file-input" accept="image/*" class="hidden">
+
+    <!-- ==========================================
+         ส่วนหัว (Header) & สถานะเชื่อมต่อ & ปุ่มแชร์/ผู้ดูแล
+    =========================================== -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <!-- สถานะการเชื่อมต่อเรียลไทม์ -->
+                    <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                        <span id="connection-badge" class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+                            <span id="connection-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                            <span id="connection-text">กำลังเชื่อมต่อฐานข้อมูล...</span>
+                        </span>
+                        <span class="inline-flex items-center text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+                            1 เครื่อง / 1 สิทธิ์โหวต
+                        </span>
+                    </div>
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
+                        โหวตแบบเสื้อที่ใช่ <span id="header-event-title" class="text-indigo-600">[ใส่ชื่อกิจกรรม/รุ่น/ทีม]</span>
+                    </h1>
+                </div>
+
+                <!-- กลุ่มปุ่มแชร์ลิงก์ และ ปุ่มผู้ดูแลระบบ -->
+                <div class="flex items-center gap-2 self-start sm:self-auto">
+                    <button
+                        type="button"
+                        onclick="copyShareLink()"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 transition-all cursor-pointer shadow-sm"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                        </svg>
+                        คัดลอกลิงก์โหวต
+                    </button>
+
+                    <button
+                        id="admin-toggle-btn"
+                        type="button"
+                        onclick="handleAdminButtonClick()"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-slate-700 transition-all cursor-pointer shadow-sm"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                        <span id="admin-toggle-text">ผู้ดูแลระบบ</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==========================================
+         แถบเครื่องมือผู้ดูแล (Admin Toolbar)
+    =========================================== -->
+    <div id="admin-toolbar" class="hidden bg-indigo-50/95 border-b border-indigo-200/80">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 space-y-3.5">
+            <!-- แถวที่ 1: แก้ไขชื่อกิจกรรม + เปลี่ยนรหัสผ่าน -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <label for="event-title-input" class="text-xs font-semibold text-indigo-900 whitespace-nowrap">
+                        ชื่อกิจกรรม/รุ่น/ทีม:
+                    </label>
+                    <div class="flex flex-1 gap-2">
+                        <input
+                            id="event-title-input"
+                            type="text"
+                            placeholder="เช่น คณะวิทย์ UDRU, รุ่น 54"
+                            class="flex-1 px-3 py-2 rounded-xl border border-indigo-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
+                        >
+                        <button
+                            type="button"
+                            onclick="saveEventTitle()"
+                            class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            บันทึกชื่อ
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <label for="new-admin-pass-input" class="text-xs font-semibold text-indigo-900 whitespace-nowrap">
+                        เปลี่ยนรหัสผู้ดูแล:
+                    </label>
+                    <div class="flex flex-1 gap-2">
+                        <input
+                            id="new-admin-pass-input"
+                            type="password"
+                            placeholder="ตั้งรหัสผ่านใหม่ (อย่างน้อย 4 ตัว)"
+                            class="flex-1 px-3 py-2 rounded-xl border border-indigo-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
+                        >
+                        <button
+                            type="button"
+                            onclick="saveNewAdminPassword()"
+                            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            เปลี่ยนรหัส
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- แถวที่ 2: ปุ่มรีเซ็ตและคำแนะนำ -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 border-t border-indigo-200/60">
+                <p class="text-xs text-indigo-800/90 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 flex-shrink-0 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    ทุกการแก้ไขและรูปภาพที่อัปโหลดจะซิงค์ให้ทุกคนที่เปิดลิงก์เห็นทันทีแบบเรียลไทม์
+                </p>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onclick="openConfirmModal('resetVotes')"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        รีเซ็ตคะแนนโหวตทั้งหมด
+                    </button>
+                    <button
+                        type="button"
+                        onclick="openConfirmModal('resetDefaults')"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 text-xs font-medium transition-colors cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        คืนค่าแบบเสื้อเริ่มต้น
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- เนื้อหาหลัก -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+        <!-- ==========================================
+             แบนเนอร์คะแนนนำแบบเรียลไทม์ (Real-time Leader Banner)
+        =========================================== -->
+        <section aria-label="สรุปผลคะแนนนำ" class="space-y-4">
+            <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-800 to-teal-800 text-white p-5 sm:p-6 shadow-lg shadow-indigo-900/15">
+                <div class="absolute -right-10 -top-10 w-44 h-44 bg-teal-400/20 rounded-full blur-2xl pointer-events-none"></div>
+                <div class="absolute -left-10 -bottom-12 w-40 h-40 bg-indigo-400/20 rounded-full blur-2xl pointer-events-none"></div>
+
+                <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-start sm:items-center gap-3.5">
+                        <div class="flex-shrink-0 w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center text-amber-300">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-4v4m-5-9a5 5 0 0010 0V5H7v7zm10-5h2a2 2 0 010 4h-2M7 7H5a2 2 0 000 4h2" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p id="leader-label" class="text-xs sm:text-sm font-medium text-teal-200 tracking-wide">
+                                สถานะผลโหวตล่าสุด
+                            </p>
+                            <h2 id="leader-title" class="text-lg sm:text-xl font-bold text-white mt-0.5">
+                                กำลังโหลดผลโหวต...
+                            </h2>
+                            <p id="leader-sub" class="text-xs sm:text-sm text-indigo-100/90 mt-0.5">
+                                คะแนนจะอัปเดตอัตโนมัติทันทีที่มีผู้ร่วมโหวต
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl px-4 py-2.5 sm:min-w-[150px]">
+                        <span class="text-xs text-indigo-100">ผู้ร่วมโหวตทั้งหมด</span>
+                        <div class="flex items-baseline gap-1">
+                            <span id="total-votes-count" class="text-2xl font-bold text-white">0</span>
+                            <span class="text-xs text-teal-200">คน</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- แถบสถานะการโหวตของผู้ใช้ปัจจุบัน -->
+            <div class="rounded-2xl bg-white border border-slate-200/80 px-4 sm:px-5 py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 text-sm">
+                    <span id="user-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 flex-shrink-0"></span>
+                    <span id="user-status-text" class="text-slate-600">
+                        กำลังตรวจสอบสิทธิ์การโหวตของคุณ...
+                    </span>
+                </div>
+                <button
+                    id="cancel-vote-btn"
+                    type="button"
+                    onclick="handleCancelVote()"
+                    class="hidden self-start sm:self-auto inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    ยกเลิกโหวต
+                </button>
+            </div>
+        </section>
+
+        <!-- ==========================================
+             รายการแบบเสื้อ 4 การ์ด (Responsive Grid)
+        =========================================== -->
+        <section aria-label="รายการแบบเสื้อทั้ง 4 แบบ">
+            <div id="shirt-grid" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- การ์ดทั้ง 4 แบบจะถูกสร้างด้วย JavaScript -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==========================================
+         ส่วนท้าย (Footer)
+    =========================================== -->
+    <footer class="mt-10 border-t border-slate-200 bg-white">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <p class="text-center sm:text-left">
+                ระบบโหวตแบบเสื้อแบบเรียลไทม์ • ซิงค์ผลคะแนนทุกเครื่องอัตโนมัติ
+            </p>
+            <p id="footer-uid" class="text-[11px] text-slate-400 font-mono truncate max-w-[260px]"></p>
+        </div>
+    </footer>
+
+    <!-- ==========================================
+         Modal 1: ดูรูปขยายพร้อมรายละเอียดครบถ้วน
+    =========================================== -->
+    <div id="zoom-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="zoom-modal-title">
+        <div class="animate-modal-in relative w-full max-w-xl bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col" onclick="event.stopPropagation()">
+            <button
+                type="button"
+                onclick="closeZoomModal()"
+                aria-label="ปิดหน้าต่าง"
+                class="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/90 hover:bg-slate-100 text-slate-600 hover:text-slate-900 shadow-sm border border-slate-200/80 flex items-center justify-center transition-colors cursor-pointer"
+            >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+
+            <div id="zoom-modal-image" class="w-full bg-slate-50 flex items-center justify-center p-6 sm:p-8 border-b border-slate-100 min-h-[260px]"></div>
+
+            <div class="p-5 sm:p-6 overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="zoom-modal-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100"></span>
+                    <span id="zoom-modal-stats" class="text-xs sm:text-sm font-medium text-slate-500"></span>
+                </div>
+
+                <div>
+                    <h3 id="zoom-modal-title" class="text-xl font-bold text-slate-900"></h3>
+                    <p id="zoom-modal-desc" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+                </div>
+
+                <div id="zoom-modal-specs" class="grid grid-cols-3 gap-2.5 pt-1"></div>
+
+                <div class="pt-2 flex gap-3">
+                    <button
+                        type="button"
+                        onclick="closeZoomModal()"
+                        class="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 font-medium text-sm hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                        ปิดหน้าต่าง
+                    </button>
+                    <button
+                        id="zoom-modal-vote-btn"
+                        type="button"
+                        class="flex-[1.5] py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer"
+                    >
+                        โหวตแบบนี้
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         Modal 2: เข้าสู่ระบบผู้ดูแล (กรอกรหัสผ่าน)
+    =========================================== -->
+    <div id="admin-login-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="admin-login-title">
+        <div class="animate-modal-in relative w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 id="admin-login-title" class="text-base font-bold text-slate-900">เข้าสู่โหมดผู้ดูแลระบบ</h3>
+                        <p class="text-xs text-slate-500">รหัสผ่านเริ่มต้นคือ <span class="font-mono font-semibold text-indigo-600">1234</span></p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminLoginModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form onsubmit="handleAdminLoginSubmit(event)" class="space-y-3">
+                <div>
+                    <label for="admin-pass-input" class="block text-xs font-medium text-slate-700 mb-1">กรอกรหัสผ่านผู้ดูแล</label>
+                    <input
+                        id="admin-pass-input"
+                        type="password"
+                        required
+                        autocomplete="off"
+                        placeholder="กรอกรหัสผ่าน..."
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
+                    >
+                    <p id="admin-login-error" class="hidden text-xs text-rose-600 mt-1.5">รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</p>
+                </div>
+
+                <div class="flex gap-2.5 pt-1">
+                    <button type="button" onclick="closeAdminLoginModal()" class="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm cursor-pointer">
+                        เข้าสู่ระบบ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         Modal 3: แก้ไขข้อมูลและรูปภาพของแบบเสื้อ (Admin)
+    =========================================== -->
+    <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+        <div class="animate-modal-in relative w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col" onclick="event.stopPropagation()">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 id="edit-modal-title" class="text-lg font-bold text-slate-900">แก้ไขข้อมูลแบบเสื้อ</h3>
+                <button
+                    type="button"
+                    onclick="closeEditModal()"
+                    aria-label="ปิดหน้าต่าง"
+                    class="w-9 h-9 rounded-full hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <form id="edit-shirt-form" onsubmit="handleSaveShirtEdit(event)" class="p-6 overflow-y-auto space-y-4">
+                <input type="hidden" id="edit-shirt-id">
+
+                <!-- จัดการรูปภาพใน Modal (อัปโหลด หรือ ใส่ URL) -->
+                <div class="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 space-y-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="text-xs sm:text-sm text-indigo-900">
+                            <div class="font-semibold">รูปภาพประกอบ</div>
+                            <div id="edit-image-status" class="text-xs text-indigo-600 mt-0.5">ใช้ภาพเริ่มต้น (SVG)</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onclick="triggerUploadFromEditModal()"
+                                class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                            >
+                                อัปโหลดรูป
+                            </button>
+                            <button
+                                id="edit-revert-img-btn"
+                                type="button"
+                                onclick="revertShirtImage()"
+                                class="hidden px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                            >
+                                คืนรูปเริ่มต้น
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <input
+                            id="edit-image-url"
+                            type="url"
+                            placeholder="หรือวางลิงก์ URL รูปภาพ (https://...)"
+                            class="flex-1 px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                        >
+                        <button
+                            type="button"
+                            onclick="applyImageUrlFromEditModal()"
+                            class="px-3 py-2 rounded-xl bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            ใช้ลิงก์นี้
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="edit-name" class="block text-xs font-semibold text-slate-700 mb-1">ชื่อแบบเสื้อ</label>
+                    <input id="edit-name" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="edit-fabric" class="block text-xs font-semibold text-slate-700 mb-1">เนื้อผ้า</label>
+                        <input id="edit-fabric" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="edit-color" class="block text-xs font-semibold text-slate-700 mb-1">สี</label>
+                        <input id="edit-color" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="edit-fit" class="block text-xs font-semibold text-slate-700 mb-1">ทรงเสื้อ</label>
+                    <input id="edit-fit" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                </div>
+
+                <div>
+                    <label for="edit-description" class="block text-xs font-semibold text-slate-700 mb-1">คำอธิบายเพิ่มเติม</label>
+                    <textarea id="edit-description" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"></textarea>
+                </div>
+
+                <div class="pt-2 flex gap-3">
+                    <button
+                        type="button"
+                        onclick="closeEditModal()"
+                        class="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 font-medium text-sm hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                        ยกเลิก
+                    </button>
+                    <button
+                        type="submit"
+                        class="flex-[1.5] py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition-colors cursor-pointer"
+                    >
+                        บันทึกข้อมูล
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         Modal 4: ยืนยันการรีเซ็ต
+    =========================================== -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+        <div class="animate-modal-in relative w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 text-center space-y-4" onclick="event.stopPropagation()">
+            <div class="mx-auto w-14 h-14 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+
+            <div>
+                <h3 id="confirm-modal-title" class="text-lg font-bold text-slate-900">ยืนยันการดำเนินการ</h3>
+                <p id="confirm-modal-desc" class="text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+            </div>
+
+            <div class="flex gap-3 pt-2">
+                <button
+                    type="button"
+                    onclick="closeConfirmModal()"
+                    class="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 font-medium text-sm hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                    ยกเลิก
+                </button>
+                <button
+                    id="confirm-modal-action-btn"
+                    type="button"
+                    class="flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-sm shadow-rose-600/20 transition-colors cursor-pointer"
+                >
+                    ยืนยัน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         Toast แจ้งเตือนสั้นๆ ด้านล่างหน้าจอ
+    =========================================== -->
+    <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none hidden">
+        <div id="toast-box" class="animate-toast-in flex items-center gap-2.5 bg-slate-900 text-white text-sm font-medium px-5 py-3 rounded-2xl shadow-xl border border-slate-700/80 whitespace-nowrap">
+            <span id="toast-icon"></span>
+            <span id="toast-message"></span>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         JavaScript Module: Firebase Firestore + Auth + Real-time Sync
+    =========================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore, doc, setDoc, deleteDoc, onSnapshot,
+            collection, getDocs, serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =====================================================================
+        // 1. ตั้งค่า Firebase & ตัวแปรสภาพแวดล้อม
+        // =====================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // เส้นทาง Firestore ตามมาตรฐาน Public Data
+        const settingsDocRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'main');
+        const designsColRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'designs');
+        const designDocRef = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'designs', String(id));
+        const votesColRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'votes');
+        const userVoteDocRef = (uid) => doc(db, 'artifacts', appId, 'public', 'data', 'votes', uid);
+
+        // =====================================================================
+        // 2. ภาพ SVG Mockup เริ่มต้นทั้ง 4 แบบ & ข้อมูลเริ่มต้น
+        // =====================================================================
+        const DEFAULT_SVGS = {
+            1: `
+                <svg viewBox="0 0 320 300" class="w-full h-full max-h-60 drop-shadow-md" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="160" cy="276" rx="85" ry="10" fill="#cbd5e1" opacity="0.5"/>
+                    <path d="M115 44 L80 54 L36 108 L72 132 L92 104 L92 262 C92 266 95 268 99 268 L221 268 C225 268 228 266 228 262 L228 104 L248 132 L284 108 L240 54 L205 44 C194 64 126 64 115 44 Z" fill="#1e293b"/>
+                    <path d="M115 44 C126 64 194 64 205 44 C190 52 130 52 115 44 Z" fill="#0f172a"/>
+                    <path d="M115 44 C126 68 194 68 205 44" fill="none" stroke="#334155" stroke-width="6" stroke-linecap="round"/>
+                    <circle cx="196" cy="116" r="14" fill="none" stroke="#e2e8f0" stroke-width="2"/>
+                    <path d="M190 116 L195 121 L203 111" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="182" y="136" width="28" height="3" rx="1.5" fill="#94a3b8" opacity="0.8"/>
+                    <rect x="104" y="254" width="16" height="8" rx="1.5" fill="#f8fafc" opacity="0.9"/>
+                </svg>
+            `,
+            2: `
+                <svg viewBox="0 0 320 300" class="w-full h-full max-h-60 drop-shadow-md" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="160" cy="276" rx="92" ry="10" fill="#cbd5e1" opacity="0.5"/>
+                    <path d="M114 42 L72 54 L24 122 L68 148 L88 112 L88 264 C88 268 91 270 95 270 L225 270 C229 270 232 268 232 264 L232 112 L252 148 L296 122 L248 54 L206 42 C194 62 126 62 114 42 Z" fill="#f6f1e7" stroke="#e5dccb" stroke-width="2"/>
+                    <path d="M114 42 C126 62 194 62 206 42 C190 50 130 50 114 42 Z" fill="#dfd5c3"/>
+                    <path d="M114 42 C126 66 194 66 206 42" fill="none" stroke="#e7decb" stroke-width="8" stroke-linecap="round"/>
+                    <rect x="116" y="102" width="88" height="72" rx="8" fill="#312e81"/>
+                    <circle cx="144" cy="132" r="18" fill="#14b8a6"/>
+                    <path d="M144 156 L176 114 L192 156 Z" fill="#f6f1e7" opacity="0.92"/>
+                    <rect x="116" y="182" width="56" height="5" rx="2.5" fill="#312e81"/>
+                    <rect x="178" y="182" width="26" height="5" rx="2.5" fill="#14b8a6"/>
+                </svg>
+            `,
+            3: `
+                <svg viewBox="0 0 320 300" class="w-full h-full max-h-60 drop-shadow-md" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="160" cy="276" rx="85" ry="10" fill="#cbd5e1" opacity="0.5"/>
+                    <path d="M118 44 L80 56 L36 110 L72 132 L94 104 L94 262 C94 266 97 268 101 268 L219 268 C223 268 226 266 226 262 L226 104 L248 132 L284 110 L240 56 L202 44 Z" fill="#0f766e"/>
+                    <path d="M36 110 L72 132 L78 124 L42 102 Z" fill="#f0fdfa"/>
+                    <path d="M284 110 L248 132 L242 124 L278 102 Z" fill="#f0fdfa"/>
+                    <path d="M94 125 L106 125 L106 268 L94 268 Z" fill="#115e59"/>
+                    <path d="M214 125 L226 125 L226 268 L214 268 Z" fill="#115e59"/>
+                    <path d="M118 44 L160 72 L134 78 L108 54 Z" fill="#134e4a"/>
+                    <path d="M202 44 L160 72 L186 78 L212 54 Z" fill="#134e4a"/>
+                    <rect x="153" y="68" width="14" height="48" rx="3" fill="#f0fdfa"/>
+                    <circle cx="160" cy="84" r="2.5" fill="#134e4a"/>
+                    <circle cx="160" cy="100" r="2.5" fill="#134e4a"/>
+                    <path d="M188 106 L208 106 L204 124 L198 128 L192 124 Z" fill="#99f6e4" opacity="0.9"/>
+                </svg>
+            `,
+            4: `
+                <svg viewBox="0 0 320 300" class="w-full h-full max-h-60 drop-shadow-md" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="160" cy="276" rx="85" ry="10" fill="#cbd5e1" opacity="0.5"/>
+                    <path d="M116 44 L80 54 L36 108 L72 132 L92 104 L92 262 C92 266 95 268 99 268 L221 268 C225 268 228 266 228 262 L228 104 L248 132 L284 108 L240 54 L204 44 C192 64 128 64 116 44 Z" fill="#18181b"/>
+                    <path d="M116 44 C128 66 192 66 204 44" fill="none" stroke="#eab308" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M39 105 L74 127" stroke="#eab308" stroke-width="4" stroke-linecap="round"/>
+                    <path d="M281 105 L246 127" stroke="#eab308" stroke-width="4" stroke-linecap="round"/>
+                    <line x1="92" y1="142" x2="228" y2="142" stroke="#eab308" stroke-width="1.5" opacity="0.45"/>
+                    <line x1="92" y1="148" x2="228" y2="148" stroke="#eab308" stroke-width="0.8" opacity="0.3"/>
+                    <polygon points="160,96 178,104 174,126 160,134 146,126 142,104" fill="none" stroke="#eab308" stroke-width="2.5"/>
+                    <polygon points="160,104 166,115 160,126 154,115" fill="#eab308"/>
+                </svg>
+            `
+        };
+
+        function getDefaultShirts() {
+            return [
+                {
+                    id: 1,
+                    badge: 'แบบที่ 1',
+                    name: 'Classic Minimal Navy',
+                    fabric: 'Cotton 100% Combed 20',
+                    color: 'กรมท่า (Deep Navy)',
+                    fit: 'ทรงตรงใส่สบาย (Regular)',
+                    description: 'เสื้อยืดคอกลมสีกรมท่าสไตล์มินิมอล เนื้อผ้านุ่มระบายอากาศได้ดี สกรีนโลโก้เล็กเรียบหรูบริเวณอกซ้าย พร้อมป้ายทอชายเสื้อ ใส่ได้ทุกโอกาส',
+                    accentBg: 'from-slate-100 to-indigo-50/70',
+                    customImage: null
+                },
+                {
+                    id: 2,
+                    badge: 'แบบที่ 2',
+                    name: 'Cream Street Oversize',
+                    fabric: 'Heavy Cotton 240 gsm',
+                    color: 'ขาวครีม (Warm Cream)',
+                    fit: 'ทรงโอเวอร์ไซส์ (Oversize)',
+                    description: 'เสื้อยืดทรงโอเวอร์ไซส์สีขาวครีมสไตล์สตรีท ผ้าหนาอยู่ทรงสวยไม่ย้วยง่าย โดดเด่นด้วยลายกราฟิกเรขาคณิตกลางอก ให้ลุคทันสมัย',
+                    accentBg: 'from-amber-50/70 to-teal-50/50',
+                    customImage: null
+                },
+                {
+                    id: 3,
+                    badge: 'แบบที่ 3',
+                    name: 'Teal Active Sport',
+                    fabric: 'Micro Polyester ระบายอากาศ',
+                    color: 'เขียวอมฟ้า (Deep Teal)',
+                    fit: 'ทรงสปอร์ตคอปก (Athletic Polo)',
+                    description: 'เสื้อโปโลทรงสปอร์ตสีเขียวอมฟ้า ผลิตจากผ้าไมโครโพลีเอสเตอร์แห้งไว น้ำหนักเบา ไม่อับชื้น ตกแต่งแถบสีขาวที่แขนเสื้อ เหมาะกับกิจกรรมกลางแจ้ง',
+                    accentBg: 'from-teal-50/80 to-emerald-50/50',
+                    customImage: null
+                },
+                {
+                    id: 4,
+                    badge: 'แบบที่ 4',
+                    name: 'Noir Gold Premium',
+                    fabric: 'CVC Cotton ผสมเนื้อละเอียด',
+                    color: 'ดำ-ทอง (Charcoal & Gold)',
+                    fit: 'ทรงเข้ารูปพอดีตัว (Smart Fit)',
+                    description: 'เสื้อสีดำชาร์โคลดีไซน์พรีเมียม ตัดขอบคอและปลายแขนด้วยเส้นสีทองเมทัลลิก พร้อมตราโล่สีทองเรียบหรู สวมใส่แล้วดูสง่างามโดดเด่น',
+                    accentBg: 'from-slate-200/70 to-amber-50/50',
+                    customImage: null
+                }
+            ];
+        }
+
+        // =====================================================================
+        // 3. สถานะของแอป (In-Memory Synced with Firestore)
+        // =====================================================================
+        let currentUser = null;
+        let isAdminMode = false;
+        let uploadingTargetId = null;
+        let pendingConfirmAction = null;
+
+        let appState = {
+            eventTitle: '[ใส่ชื่อกิจกรรม/รุ่น/ทีม]',
+            adminPass: '1234',
+            votes: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            userVote: null,
+            shirts: getDefaultShirts()
+        };
+
+        // =====================================================================
+        // 4. เริ่มต้นการเชื่อมต่อ Auth และ Firestore Real-time Listeners
+        // =====================================================================
+        async function initApp() {
+            try {
+                // แสดงการ์ดเริ่มต้นก่อนระหว่างรอโหลด
+                renderCards();
+                updateUI();
+
+                // RULE 3: Auth ก่อนเสมอ
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                if (!currentUser) {
+                    setConnectionStatus('error', 'ยืนยันตัวตนไม่สำเร็จ');
+                    return;
+                }
+
+                document.getElementById('footer-uid').textContent = `ID: ${currentUser.uid}`;
+                setConnectionStatus('connected', 'เชื่อมต่อเรียลไทม์แล้ว');
+
+                // เริ่มฟังข้อมูลทั้ง 3 ส่วนแบบเรียลไทม์
+                subscribeSettings();
+                subscribeDesigns();
+                subscribeVotes();
+
+            } catch (err) {
+                console.error('เกิดข้อผิดพลาดในการเชื่อมต่อ:', err);
+                setConnectionStatus('error', 'เชื่อมต่อไม่สำเร็จ');
+                showToast('ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณารีเฟรชหน้าเว็บ', 'warning');
+            }
+        }
+
+        function setConnectionStatus(status, text) {
+            const badge = document.getElementById('connection-badge');
+            const dot = document.getElementById('connection-dot');
+            const textEl = document.getElementById('connection-text');
+            textEl.textContent = text;
+
+            if (status === 'connected') {
+                badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200';
+                dot.className = 'w-2 h-2 rounded-full bg-teal-500 animate-pulse';
+            } else if (status === 'error') {
+                badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200';
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+            }
+        }
+
+        // ฟังการเปลี่ยนแปลงการตั้งค่า (ชื่อกิจกรรม + รหัสผู้ดูแล)
+        function subscribeSettings() {
+            if (!currentUser) return;
+            onSnapshot(settingsDocRef(), (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (data.eventTitle) appState.eventTitle = data.eventTitle;
+                    if (data.adminPass) appState.adminPass = String(data.adminPass);
+                    updateHeaderTitle();
+                    if (isAdminMode) {
+                        const titleInput = document.getElementById('event-title-input');
+                        if (document.activeElement !== titleInput) {
+                            titleInput.value = appState.eventTitle;
+                        }
+                    }
+                }
+            }, (err) => {
+                console.error('Settings listener error:', err);
+            });
+        }
+
+        // ฟังการเปลี่ยนแปลงข้อมูลแบบเสื้อทั้ง 4 แบบ
+        function subscribeDesigns() {
+            if (!currentUser) return;
+            onSnapshot(designsColRef(), (snapshot) => {
+                const defaults = getDefaultShirts();
+                const merged = defaults.map(def => {
+                    const found = snapshot.docs.find(d => d.id === String(def.id));
+                    return found ? { ...def, ...found.data(), id: def.id } : def;
+                });
+                appState.shirts = merged;
+                renderCards();
+                updateUI();
+            }, (err) => {
+                console.error('Designs listener error:', err);
+            });
+        }
+
+        // ฟังการเปลี่ยนแปลงคะแนนโหวตทั้งหมดแบบเรียลไทม์
+        function subscribeVotes() {
+            if (!currentUser) return;
+            onSnapshot(votesColRef(), (snapshot) => {
+                const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+                let myVote = null;
+
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const dId = Number(data.designId);
+                    if (counts[dId] !== undefined) {
+                        counts[dId] += 1;
+                    }
+                    if (docSnap.id === currentUser.uid) {
+                        myVote = dId;
+                    }
+                });
+
+                appState.votes = counts;
+                appState.userVote = myVote;
+                updateUI();
+            }, (err) => {
+                console.error('Votes listener error:', err);
+            });
+        }
+
+        // =====================================================================
+        // 5. คัดลอกลิงก์โหวต (รองรับ iFrame ด้วย document.execCommand)
+        // =====================================================================
+        function copyShareLink() {
+            const url = window.location.href;
+            const textarea = document.createElement('textarea');
+            textarea.value = url;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('คัดลอกลิงก์โหวตแล้ว! ส่งให้เพื่อนในกลุ่มได้เลย', 'success');
+            } catch (err) {
+                showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาคัดลอก URL ด้านบน', 'warning');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // =====================================================================
+        // 6. ระบบผู้ดูแล (Admin Login & Toolbar)
+        // =====================================================================
+        const adminLoginModal = document.getElementById('admin-login-modal');
+
+        function handleAdminButtonClick() {
+            if (isAdminMode) {
+                // ออกจากโหมดผู้ดูแล
+                isAdminMode = false;
+                updateAdminModeUI();
+                showToast('ออกจากโหมดผู้ดูแลระบบแล้ว', 'info');
+            } else {
+                // เปิด Modal กรอกรหัสผ่าน
+                document.getElementById('admin-pass-input').value = '';
+                document.getElementById('admin-login-error').classList.add('hidden');
+                adminLoginModal.classList.remove('hidden');
+                adminLoginModal.classList.add('flex');
+                document.body.style.overflow = 'hidden';
+                setTimeout(() => document.getElementById('admin-pass-input').focus(), 100);
+            }
+        }
+
+        function closeAdminLoginModal() {
+            adminLoginModal.classList.add('hidden');
+            adminLoginModal.classList.remove('flex');
+            document.body.style.overflow = '';
+        }
+
+        function handleAdminLoginSubmit(e) {
+            e.preventDefault();
+            const inputVal = document.getElementById('admin-pass-input').value.trim();
+            if (inputVal === appState.adminPass) {
+                isAdminMode = true;
+                closeAdminLoginModal();
+                updateAdminModeUI();
+                showToast('เข้าสู่โหมดผู้ดูแลระบบเรียบร้อยแล้ว', 'success');
+            } else {
+                document.getElementById('admin-login-error').classList.remove('hidden');
+            }
+        }
+
+        function updateAdminModeUI() {
+            const toolbar = document.getElementById('admin-toolbar');
+            const toggleBtn = document.getElementById('admin-toggle-btn');
+            const toggleText = document.getElementById('admin-toggle-text');
+
+            if (isAdminMode) {
+                toolbar.classList.remove('hidden');
+                document.getElementById('event-title-input').value = appState.eventTitle;
+                toggleText.textContent = 'ปิดโหมดผู้ดูแล';
+                toggleBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white transition-all cursor-pointer shadow-sm';
+            } else {
+                toolbar.classList.add('hidden');
+                toggleText.textContent = 'ผู้ดูแลระบบ';
+                toggleBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-slate-700 transition-all cursor-pointer shadow-sm';
+            }
+
+            renderCards();
+            updateUI();
+        }
+
+        async function saveEventTitle() {
+            if (!currentUser || !isAdminMode) return;
+            const val = document.getElementById('event-title-input').value.trim() || '[ใส่ชื่อกิจกรรม/รุ่น/ทีม]';
+            try {
+                await setDoc(settingsDocRef(), { eventTitle: val, adminPass: appState.adminPass }, { merge: true });
+                showToast('บันทึกชื่อกิจกรรมเรียบร้อยแล้ว (ซิงค์ทุกเครื่อง)', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('บันทึกชื่อกิจกรรมไม่สำเร็จ', 'warning');
+            }
+        }
+
+        async function saveNewAdminPassword() {
+            if (!currentUser || !isAdminMode) return;
+            const input = document.getElementById('new-admin-pass-input');
+            const newPass = input.value.trim();
+            if (newPass.length < 4) {
+                showToast('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร', 'warning');
+                return;
+            }
+            try {
+                await setDoc(settingsDocRef(), { adminPass: newPass, eventTitle: appState.eventTitle }, { merge: true });
+                input.value = '';
+                showToast('เปลี่ยนรหัสผ่านผู้ดูแลเรียบร้อยแล้ว', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('เปลี่ยนรหัสผ่านไม่สำเร็จ', 'warning');
+            }
+        }
+
+        function updateHeaderTitle() {
+            document.getElementById('header-event-title').textContent = appState.eventTitle;
+            document.title = `โหวตแบบเสื้อที่ใช่ ${appState.eventTitle}`;
+        }
+
+        // =====================================================================
+        // 7. อัปโหลดและบีบอัดรูปภาพผ่าน Canvas (ไม่เกิน ~180KB) แล้วซิงค์ขึ้น Firestore
+        // =====================================================================
+        const hiddenFileInput = document.getElementById('hidden-file-input');
+
+        function triggerImageUpload(shirtId) {
+            if (!isAdminMode) return;
+            uploadingTargetId = shirtId;
+            hiddenFileInput.value = '';
+            hiddenFileInput.click();
+        }
+
+        hiddenFileInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file && uploadingTargetId !== null) {
+                processAndUploadImage(file, uploadingTargetId);
+            }
+        });
+
+        function processAndUploadImage(file, shirtId) {
+            if (!currentUser || !isAdminMode) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)', 'warning');
+                return;
+            }
+
+            showToast('กำลังย่อขนาดและอัปโหลดรูปภาพ...', 'info');
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = async () => {
+                    const MAX_DIM = 800;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > MAX_DIM || height > MAX_DIM) {
+                        if (width > height) {
+                            height = Math.round((height * MAX_DIM) / width);
+                            width = MAX_DIM;
+                        } else {
+                            width = Math.round((width * MAX_DIM) / height);
+                            height = MAX_DIM;
+                        }
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    // ปรับลดคุณภาพอัตโนมัติจนกว่าขนาด Data URL จะไม่เกิน 180KB
+                    let quality = 0.82;
+                    let dataUrl = canvas.toDataURL('image/jpeg', quality);
+                    while (dataUrl.length > 180 * 1024 && quality > 0.3) {
+                        quality -= 0.1;
+                        dataUrl = canvas.toDataURL('image/jpeg', quality);
+                    }
+
+                    const shirt = appState.shirts.find(s => s.id === shirtId);
+                    if (!shirt) return;
+
+                    try {
+                        await setDoc(designDocRef(shirtId), { ...shirt, customImage: dataUrl }, { merge: true });
+                        if (!document.getElementById('edit-modal').classList.contains('hidden') &&
+                            Number(document.getElementById('edit-shirt-id').value) === shirtId) {
+                            updateEditModalImageStatus({ ...shirt, customImage: dataUrl });
+                        }
+                        showToast(`อัปโหลดรูป${shirt.badge}สำเร็จ! ซิงค์ให้ทุกคนเห็นแล้ว`, 'success');
+                    } catch (err) {
+                        console.error('Upload error:', err);
+                        showToast('อัปโหลดรูปไม่สำเร็จ กรุณาลองใช้รูปขนาดเล็กลง', 'warning');
+                    }
+                };
+                img.onerror = () => showToast('ไม่สามารถอ่านไฟล์รูปภาพนี้ได้', 'warning');
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleDragOver(e, el) {
+            if (!isAdminMode) return;
+            e.preventDefault();
+            el.classList.add('drag-over');
+        }
+
+        function handleDragLeave(el) {
+            el.classList.remove('drag-over');
+        }
+
+        function handleDrop(e, shirtId, el) {
+            if (!isAdminMode) return;
+            e.preventDefault();
+            el.classList.remove('drag-over');
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) processAndUploadImage(file, shirtId);
+        }
+
+        // =====================================================================
+        // 8. สร้างการ์ดแบบเสื้อ (Render Cards)
+        // =====================================================================
+        function getShirtMediaHTML(shirt, isLarge = false) {
+            if (shirt.customImage) {
+                const heightClass = isLarge ? 'max-h-80' : 'max-h-60';
+                return `
+                    <img
+                        src="${shirt.customImage}"
+                        alt="${escapeHTML(shirt.name)}"
+                        onerror="this.onerror=null; this.src='https://placehold.co/600x450/e2e8f0/475569?text=Image+Not+Found';"
+                        class="w-full ${heightClass} object-contain rounded-2xl shadow-sm transition-transform duration-300 group-hover:scale-105"
+                    />
+                `;
+            }
+            return DEFAULT_SVGS[shirt.id] || '';
+        }
+
+        function renderCards() {
+            const grid = document.getElementById('shirt-grid');
+            grid.innerHTML = appState.shirts.map(shirt => `
+                <article
+                    id="card-${shirt.id}"
+                    class="shirt-card group bg-white rounded-3xl border-2 border-slate-200/80 shadow-sm overflow-hidden flex flex-col"
+                >
+                    <div
+                        class="relative bg-gradient-to-br ${shirt.accentBg} p-5 sm:p-6 flex items-center justify-center min-h-[250px] sm:min-h-[270px] border-b border-slate-100 transition-colors"
+                        ondragover="handleDragOver(event, this)"
+                        ondragleave="handleDragLeave(this)"
+                        ondrop="handleDrop(event, ${shirt.id}, this)"
+                    >
+                        <span class="absolute top-3.5 left-3.5 z-10 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/95 text-slate-800 shadow-sm border border-slate-200/70">
+                            ${escapeHTML(shirt.badge)}
+                        </span>
+
+                        <div class="absolute top-3.5 right-3.5 z-10 flex flex-col items-end gap-1.5">
+                            <span
+                                id="leader-badge-${shirt.id}"
+                                class="hidden inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-400 text-amber-950 shadow-sm"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                                </svg>
+                                กำลังนำ
+                            </span>
+                            <span
+                                id="selected-badge-${shirt.id}"
+                                class="hidden inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-teal-600 text-white shadow-sm"
+                            >
+                                ✓ ที่คุณเลือก
+                            </span>
+                        </div>
+
+                        <div
+                            onclick="openZoomModal(${shirt.id})"
+                            class="w-full flex items-center justify-center cursor-zoom-in"
+                            title="คลิกเพื่อดูรูปขยาย"
+                        >
+                            ${getShirtMediaHTML(shirt, false)}
+                        </div>
+                    </div>
+
+                    ${isAdminMode ? `
+                        <div class="bg-indigo-50/90 px-4 py-2.5 border-b border-indigo-100 flex items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                onclick="triggerImageUpload(${shirt.id})"
+                                class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                            >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                เปลี่ยนรูปภาพ
+                            </button>
+                            <button
+                                type="button"
+                                onclick="openEditModal(${shirt.id})"
+                                class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white hover:bg-indigo-100/70 text-indigo-700 border border-indigo-200 text-xs font-medium transition-colors cursor-pointer"
+                            >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                                แก้ไขข้อมูล
+                            </button>
+                        </div>
+                    ` : ''}
+
+                    <div class="p-5 sm:p-6 flex flex-col flex-grow space-y-4">
+                        <div>
+                            <h3 class="text-lg sm:text-xl font-bold text-slate-900">
+                                ${escapeHTML(shirt.name)}
+                            </h3>
+                            <ul class="mt-2.5 space-y-1.5 text-xs sm:text-sm text-slate-600">
+                                <li class="flex items-center gap-2">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0"></span>
+                                    <span><strong class="font-medium text-slate-700">เนื้อผ้า:</strong> ${escapeHTML(shirt.fabric)}</span>
+                                </li>
+                                <li class="flex items-center gap-2">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0"></span>
+                                    <span><strong class="font-medium text-slate-700">สี:</strong> ${escapeHTML(shirt.color)}</span>
+                                </li>
+                                <li class="flex items-center gap-2">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0"></span>
+                                    <span><strong class="font-medium text-slate-700">ทรงเสื้อ:</strong> ${escapeHTML(shirt.fit)}</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="pt-2 mt-auto space-y-2">
+                            <div class="flex items-center justify-between text-xs sm:text-sm">
+                                <span id="vote-count-${shirt.id}" class="font-semibold text-slate-700">0 โหวต</span>
+                                <span id="vote-percent-${shirt.id}" class="font-bold text-indigo-600">0.0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                    id="progress-bar-${shirt.id}"
+                                    class="progress-fill h-full bg-indigo-500 rounded-full"
+                                    style="width: 0%"
+                                ></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-5 gap-2.5 pt-2">
+                            <button
+                                type="button"
+                                onclick="openZoomModal(${shirt.id})"
+                                class="col-span-2 inline-flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
+                            >
+                                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
+                                </svg>
+                                ดูรูปขยาย
+                            </button>
+
+                            <button
+                                id="vote-btn-${shirt.id}"
+                                type="button"
+                                onclick="handleVote(${shirt.id}, this)"
+                                class="col-span-3 inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-sm shadow-indigo-600/20 transition-all cursor-pointer"
+                            >
+                                โหวต${escapeHTML(shirt.badge)}
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        function escapeHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // =====================================================================
+        // 9. อัปเดตหน้าจอทั้งหมดแบบเรียลไทม์ (Update UI)
+        // =====================================================================
+        function updateUI() {
+            const totalVotes = Object.values(appState.votes).reduce((sum, v) => sum + v, 0);
+            const maxVotes = Math.max(...Object.values(appState.votes));
+
+            const leaders = maxVotes > 0
+                ? appState.shirts.filter(s => appState.votes[s.id] === maxVotes)
+                : [];
+
+            // 1) แบนเนอร์คะแนนนำ
+            document.getElementById('total-votes-count').textContent = totalVotes.toLocaleString('th-TH');
+            const leaderLabel = document.getElementById('leader-label');
+            const leaderTitle = document.getElementById('leader-title');
+            const leaderSub = document.getElementById('leader-sub');
+
+            if (totalVotes === 0) {
+                leaderLabel.textContent = 'สถานะผลโหวตล่าสุด';
+                leaderTitle.textContent = 'ยังไม่มีผลโหวตในขณะนี้';
+                leaderSub.textContent = 'ร่วมเป็นคนแรกที่โหวตแบบเสื้อที่คุณชื่นชอบได้เลยด้านล่าง!';
+            } else if (leaders.length === 1) {
+                const top = leaders[0];
+                const pct = ((maxVotes / totalVotes) * 100).toFixed(1);
+                leaderLabel.textContent = 'คะแนนนำอยู่ในขณะนี้ (เรียลไทม์)';
+                leaderTitle.textContent = `${top.badge}: ${top.name}`;
+                leaderSub.textContent = `ได้คะแนน ${maxVotes.toLocaleString('th-TH')} โหวต (${pct}%) จากผู้ร่วมโหวตทั้งหมด ${totalVotes.toLocaleString('th-TH')} คน`;
+            } else {
+                const names = leaders.map(l => l.badge).join(' และ ');
+                const pct = ((maxVotes / totalVotes) * 100).toFixed(1);
+                leaderLabel.textContent = 'คะแนนนำร่วมกัน!';
+                leaderTitle.textContent = `${names} มีคะแนนเท่ากัน`;
+                leaderSub.textContent = `นำร่วมกันที่ ${maxVotes.toLocaleString('th-TH')} โหวต (${pct}%) — โหวตของคุณอาจเป็นตัวตัดสิน!`;
+            }
+
+            // 2) แถบสถานะผู้ใช้ปัจจุบัน
+            const statusDot = document.getElementById('user-status-dot');
+            const statusText = document.getElementById('user-status-text');
+            const cancelBtn = document.getElementById('cancel-vote-btn');
+
+            if (appState.userVote !== null) {
+                const chosen = appState.shirts.find(s => s.id === appState.userVote);
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-teal-500 flex-shrink-0';
+                statusText.innerHTML = `คุณโหวตให้: <strong class="text-slate-900 font-semibold">${escapeHTML(chosen.badge)} (${escapeHTML(chosen.name)})</strong> <span class="text-slate-400 hidden sm:inline">• กดเลือกแบบอื่นเพื่อเปลี่ยนใจได้</span>`;
+                cancelBtn.classList.remove('hidden');
+            } else {
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-300 flex-shrink-0';
+                statusText.textContent = currentUser
+                    ? 'คุณยังไม่ได้โหวต — เลือกแบบเสื้อที่ชอบด้านล่างได้เลย'
+                    : 'กำลังตรวจสอบสิทธิ์การโหวตของคุณ...';
+                cancelBtn.classList.add('hidden');
+            }
+
+            // 3) การ์ดแต่ละใบ
+            appState.shirts.forEach(shirt => {
+                const count = appState.votes[shirt.id] || 0;
+                const percent = totalVotes > 0 ? (count / totalVotes) * 100 : 0;
+                const isSelected = appState.userVote === shirt.id;
+                const isLeader = maxVotes > 0 && count === maxVotes;
+
+                const cardEl = document.getElementById(`card-${shirt.id}`);
+                if (!cardEl) return;
+
+                const leaderBadgeEl = document.getElementById(`leader-badge-${shirt.id}`);
+                const selectedBadgeEl = document.getElementById(`selected-badge-${shirt.id}`);
+                const countEl = document.getElementById(`vote-count-${shirt.id}`);
+                const percentEl = document.getElementById(`vote-percent-${shirt.id}`);
+                const progressEl = document.getElementById(`progress-bar-${shirt.id}`);
+                const voteBtn = document.getElementById(`vote-btn-${shirt.id}`);
+
+                leaderBadgeEl.classList.toggle('hidden', !isLeader);
+                selectedBadgeEl.classList.toggle('hidden', !isSelected);
+
+                countEl.textContent = `${count.toLocaleString('th-TH')} โหวต`;
+                percentEl.textContent = `${percent.toFixed(1)}%`;
+                progressEl.style.width = `${percent}%`;
+
+                if (isSelected) {
+                    cardEl.classList.remove('border-slate-200/80');
+                    cardEl.classList.add('border-teal-500', 'ring-4', 'ring-teal-500/10');
+                    progressEl.classList.remove('bg-indigo-500');
+                    progressEl.classList.add('bg-teal-500');
+                    percentEl.classList.remove('text-indigo-600');
+                    percentEl.classList.add('text-teal-600');
+
+                    voteBtn.className = 'col-span-3 inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs sm:text-sm shadow-sm shadow-teal-600/20 transition-all cursor-pointer';
+                    voteBtn.innerHTML = `
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                        โหวตแล้ว ✓
+                    `;
+                } else {
+                    cardEl.classList.remove('border-teal-500', 'ring-4', 'ring-teal-500/10');
+                    cardEl.classList.add('border-slate-200/80');
+                    progressEl.classList.remove('bg-teal-500');
+                    progressEl.classList.add('bg-indigo-500');
+                    percentEl.classList.remove('text-teal-600');
+                    percentEl.classList.add('text-indigo-600');
+
+                    voteBtn.className = 'col-span-3 inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-sm shadow-indigo-600/20 transition-all cursor-pointer';
+                    voteBtn.textContent = appState.userVote !== null
+                        ? `เปลี่ยนมาโหวต${shirt.badge}`
+                        : `โหวต${shirt.badge}`;
+                }
+            });
+        }
+
+        // =====================================================================
+        // 10. ระบบโหวต, เปลี่ยนโหวต, ยกเลิกโหวต (บันทึกลง Firestore)
+        // =====================================================================
+        async function handleVote(shirtId, btnElement) {
+            if (!currentUser) {
+                showToast('กรุณารอสักครู่ กำลังเชื่อมต่อระบบ...', 'info');
+                return;
+            }
+            const targetShirt = appState.shirts.find(s => s.id === shirtId);
+            if (!targetShirt) return;
+
+            if (appState.userVote === shirtId) {
+                showToast(`คุณได้โหวต${targetShirt.badge}อยู่แล้ว`, 'info');
+                return;
+            }
+
+            const isChange = appState.userVote !== null;
+
+            try {
+                await setDoc(userVoteDocRef(currentUser.uid), {
+                    designId: shirtId,
+                    updatedAt: serverTimestamp()
+                });
+
+                if (btnElement) {
+                    btnElement.classList.remove('animate-vote-pop');
+                    void btnElement.offsetWidth;
+                    btnElement.classList.add('animate-vote-pop');
+                    const rect = btnElement.getBoundingClientRect();
+                    launchConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                } else {
+                    launchConfetti(window.innerWidth / 2, window.innerHeight / 2);
+                }
+
+                showToast(
+                    isChange
+                        ? `เปลี่ยนคะแนนโหวตเป็น ${targetShirt.badge} เรียบร้อยแล้ว!`
+                        : `โหวตสำเร็จ! บันทึกคะแนนให้ ${targetShirt.badge} แล้ว`,
+                    'success'
+                );
+            } catch (err) {
+                console.error('Vote error:', err);
+                showToast('ไม่สามารถบันทึกคะแนนได้ กรุณาลองใหม่อีกครั้ง', 'warning');
+            }
+        }
+
+        async function handleCancelVote() {
+            if (!currentUser || appState.userVote === null) return;
+            try {
+                await deleteDoc(userVoteDocRef(currentUser.uid));
+                showToast('ยกเลิกคะแนนโหวตของคุณเรียบร้อยแล้ว', 'info');
+            } catch (err) {
+                console.error('Cancel vote error:', err);
+                showToast('ไม่สามารถยกเลิกคะแนนได้', 'warning');
+            }
+        }
+
+        // =====================================================================
+        // 11. การจัดการ Modal (Zoom, Edit, Confirm)
+        // =====================================================================
+        const zoomModal = document.getElementById('zoom-modal');
+        const editModal = document.getElementById('edit-modal');
+        const confirmModal = document.getElementById('confirm-modal');
+
+        // --- Zoom Modal ---
+        function openZoomModal(shirtId) {
+            const shirt = appState.shirts.find(s => s.id === shirtId);
+            if (!shirt) return;
+
+            const totalVotes = Object.values(appState.votes).reduce((sum, v) => sum + v, 0);
+            const count = appState.votes[shirt.id] || 0;
+            const pct = totalVotes > 0 ? ((count / totalVotes) * 100).toFixed(1) : '0.0';
+
+            document.getElementById('zoom-modal-image').innerHTML = `
+                <div class="w-full max-w-md flex items-center justify-center">
+                    ${getShirtMediaHTML(shirt, true)}
+                </div>
+            `;
+            document.getElementById('zoom-modal-badge').textContent = shirt.badge;
+            document.getElementById('zoom-modal-stats').textContent = `${count.toLocaleString('th-TH')} โหวต (${pct}%)`;
+            document.getElementById('zoom-modal-title').textContent = shirt.name;
+            document.getElementById('zoom-modal-desc').textContent = shirt.description;
+
+            document.getElementById('zoom-modal-specs').innerHTML = `
+                <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                    <div class="text-[11px] text-slate-400">เนื้อผ้า</div>
+                    <div class="text-xs font-medium text-slate-800 mt-0.5">${escapeHTML(shirt.fabric)}</div>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                    <div class="text-[11px] text-slate-400">โทนสี</div>
+                    <div class="text-xs font-medium text-slate-800 mt-0.5">${escapeHTML(shirt.color)}</div>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                    <div class="text-[11px] text-slate-400">ทรงเสื้อ</div>
+                    <div class="text-xs font-medium text-slate-800 mt-0.5">${escapeHTML(shirt.fit)}</div>
+                </div>
+            `;
+
+            const modalVoteBtn = document.getElementById('zoom-modal-vote-btn');
+            if (appState.userVote === shirt.id) {
+                modalVoteBtn.textContent = 'โหวตแบบนี้แล้ว ✓';
+                modalVoteBtn.className = 'flex-[1.5] py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer';
+            } else {
+                modalVoteBtn.textContent = appState.userVote !== null ? `เปลี่ยนมาโหวต${shirt.badge}` : `โหวต${shirt.badge}`;
+                modalVoteBtn.className = 'flex-[1.5] py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer';
+            }
+
+            modalVoteBtn.onclick = () => {
+                handleVote(shirt.id, modalVoteBtn);
+                closeZoomModal();
+            };
+
+            zoomModal.classList.remove('hidden');
+            zoomModal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeZoomModal() {
+            zoomModal.classList.add('hidden');
+            zoomModal.classList.remove('flex');
+            document.body.style.overflow = '';
+        }
+
+        // --- Edit Shirt Modal ---
+        function openEditModal(shirtId) {
+            if (!isAdminMode) return;
+            const shirt = appState.shirts.find(s => s.id === shirtId);
+            if (!shirt) return;
+
+            document.getElementById('edit-modal-title').textContent = `แก้ไขข้อมูล (${shirt.badge})`;
+            document.getElementById('edit-shirt-id').value = shirt.id;
+            document.getElementById('edit-name').value = shirt.name;
+            document.getElementById('edit-fabric').value = shirt.fabric;
+            document.getElementById('edit-color').value = shirt.color;
+            document.getElementById('edit-fit').value = shirt.fit;
+            document.getElementById('edit-description').value = shirt.description;
+            document.getElementById('edit-image-url').value =
+                (shirt.customImage && shirt.customImage.startsWith('http')) ? shirt.customImage : '';
+
+            updateEditModalImageStatus(shirt);
+
+            editModal.classList.remove('hidden');
+            editModal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function updateEditModalImageStatus(shirt) {
+            const statusEl = document.getElementById('edit-image-status');
+            const revertBtn = document.getElementById('edit-revert-img-btn');
+            if (shirt.customImage) {
+                statusEl.textContent = shirt.customImage.startsWith('http')
+                    ? 'ใช้รูปภาพจากลิงก์ URL แล้ว'
+                    : 'ใช้รูปภาพที่อัปโหลดแล้ว';
+                revertBtn.classList.remove('hidden');
+            } else {
+                statusEl.textContent = 'ใช้ภาพ Mockup เริ่มต้น (SVG)';
+                revertBtn.classList.add('hidden');
+            }
+        }
+
+        function triggerUploadFromEditModal() {
+            const shirtId = Number(document.getElementById('edit-shirt-id').value);
+            if (shirtId) triggerImageUpload(shirtId);
+        }
+
+        async function applyImageUrlFromEditModal() {
+            if (!currentUser || !isAdminMode) return;
+            const shirtId = Number(document.getElementById('edit-shirt-id').value);
+            const url = document.getElementById('edit-image-url').value.trim();
+            if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                showToast('กรุณากรอกลิงก์ URL ที่ขึ้นต้นด้วย https://', 'warning');
+                return;
+            }
+            const shirt = appState.shirts.find(s => s.id === shirtId);
+            if (!shirt) return;
+
+            try {
+                await setDoc(designDocRef(shirtId), { ...shirt, customImage: url }, { merge: true });
+                updateEditModalImageStatus({ ...shirt, customImage: url });
+                showToast(`อัปเดตรูปภาพ${shirt.badge}จากลิงก์เรียบร้อยแล้ว`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('บันทึกลิงก์รูปภาพไม่สำเร็จ', 'warning');
+            }
+        }
+
+        async function revertShirtImage() {
+            if (!currentUser || !isAdminMode) return;
+            const shirtId = Number(document.getElementById('edit-shirt-id').value);
+            const shirt = appState.shirts.find(s => s.id === shirtId);
+            if (!shirt) return;
+
+            try {
+                await setDoc(designDocRef(shirtId), { ...shirt, customImage: null }, { merge: true });
+                document.getElementById('edit-image-url').value = '';
+                updateEditModalImageStatus({ ...shirt, customImage: null });
+                showToast(`คืนค่ารูปเริ่มต้นสำหรับ${shirt.badge}แล้ว`, 'info');
+            } catch (err) {
+                console.error(err);
+                showToast('คืนค่ารูปเริ่มต้นไม่สำเร็จ', 'warning');
+            }
+        }
+
+        async function handleSaveShirtEdit(e) {
+            e.preventDefault();
+            if (!currentUser || !isAdminMode) return;
+            const shirtId = Number(document.getElementById('edit-shirt-id').value);
+            const shirt = appState.shirts.find(s => s.id === shirtId);
+            if (!shirt) return;
+
+            const updated = {
+                ...shirt,
+                name: document.getElementById('edit-name').value.trim(),
+                fabric: document.getElementById('edit-fabric').value.trim(),
+                color: document.getElementById('edit-color').value.trim(),
+                fit: document.getElementById('edit-fit').value.trim(),
+                description: document.getElementById('edit-description').value.trim()
+            };
+
+            try {
+                await setDoc(designDocRef(shirtId), updated, { merge: true });
+                closeEditModal();
+                showToast(`บันทึกข้อมูล${shirt.badge}เรียบร้อยแล้ว (ซิงค์ทุกเครื่อง)`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('บันทึกข้อมูลไม่สำเร็จ', 'warning');
+            }
+        }
+
+        function closeEditModal() {
+            editModal.classList.add('hidden');
+            editModal.classList.remove('flex');
+            document.body.style.overflow = '';
+        }
+
+        // --- Confirm Modal ---
+        function openConfirmModal(actionType) {
+            if (!isAdminMode) return;
+            pendingConfirmAction = actionType;
+            const titleEl = document.getElementById('confirm-modal-title');
+            const descEl = document.getElementById('confirm-modal-desc');
+            const actionBtn = document.getElementById('confirm-modal-action-btn');
+
+            if (actionType === 'resetVotes') {
+                titleEl.textContent = 'ยืนยันการรีเซ็ตคะแนนโหวตทั้งหมด?';
+                descEl.innerHTML = 'คะแนนโหวตของ<strong>ผู้ใช้งานทุกคนทุกเครื่อง</strong>จะถูกลบกลับเป็น <strong>0</strong> ทันที (รูปภาพและข้อมูลแบบเสื้อจะยังคงอยู่)';
+                actionBtn.textContent = 'ยืนยันรีเซ็ตคะแนน';
+            } else {
+                titleEl.textContent = 'ยืนยันการคืนค่าแบบเสื้อเริ่มต้น?';
+                descEl.innerHTML = 'ชื่อแบบ รายละเอียด และรูปภาพของเสื้อทั้ง 4 แบบจะถูกคืนกลับเป็นค่าเริ่มต้นทุกเครื่อง (คะแนนโหวตและรหัสผ่านจะไม่ถูกลบ)';
+                actionBtn.textContent = 'ยืนยันคืนค่าเริ่มต้น';
+            }
+
+            actionBtn.onclick = executeConfirmAction;
+
+            confirmModal.classList.remove('hidden');
+            confirmModal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+        }
+
+        async function executeConfirmAction() {
+            if (!currentUser || !isAdminMode) return;
+            const action = pendingConfirmAction;
+            closeConfirmModal();
+
+            if (action === 'resetVotes') {
+                try {
+                    showToast('กำลังล้างคะแนนโหวตทั้งหมด...', 'info');
+                    const snapshot = await getDocs(votesColRef());
+                    const deletions = snapshot.docs.map(d => deleteDoc(d.ref));
+                    await Promise.all(deletions);
+                    showToast('รีเซ็ตคะแนนโหวตทั้งหมดกลับเป็น 0 เรียบร้อยแล้ว', 'warning');
+                } catch (err) {
+                    console.error(err);
+                    showToast('รีเซ็ตคะแนนไม่สำเร็จ', 'warning');
+                }
+            } else if (action === 'resetDefaults') {
+                try {
+                    showToast('กำลังคืนค่าข้อมูลแบบเสื้อเริ่มต้น...', 'info');
+                    const defaults = getDefaultShirts();
+                    await Promise.all(defaults.map(d => setDoc(designDocRef(d.id), d)));
+                    showToast('คืนค่าแบบเสื้อและรูปภาพเริ่มต้นทั้งหมดแล้ว', 'warning');
+                } catch (err) {
+                    console.error(err);
+                    showToast('คืนค่าเริ่มต้นไม่สำเร็จ', 'warning');
+                }
+            }
+        }
+
+        function closeConfirmModal() {
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+            document.body.style.overflow = '';
+            pendingConfirmAction = null;
+        }
+
+        // ปิด Modal เมื่อคลิกพื้นหลัง หรือกด ESC
+        zoomModal.addEventListener('click', closeZoomModal);
+        adminLoginModal.addEventListener('click', closeAdminLoginModal);
+        editModal.addEventListener('click', closeEditModal);
+        confirmModal.addEventListener('click', closeConfirmModal);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (!zoomModal.classList.contains('hidden')) closeZoomModal();
+                if (!adminLoginModal.classList.contains('hidden')) closeAdminLoginModal();
+                if (!editModal.classList.contains('hidden')) closeEditModal();
+                if (!confirmModal.classList.contains('hidden')) closeConfirmModal();
+            }
+        });
+
+        // =====================================================================
+        // 12. Toast แจ้งเตือนสั้นๆ
+        // =====================================================================
+        let toastTimer = null;
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const box = document.getElementById('toast-box');
+            const iconEl = document.getElementById('toast-icon');
+            const msgEl = document.getElementById('toast-message');
+
+            const icons = {
+                success: `<svg class="w-5 h-5 text-teal-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`,
+                info: `<svg class="w-5 h-5 text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
+                warning: `<svg class="w-5 h-5 text-amber-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9"/></svg>`
+            };
+
+            iconEl.innerHTML = icons[type] || icons.success;
+            msgEl.textContent = message;
+
+            container.classList.remove('hidden');
+            box.classList.remove('animate-toast-in');
+            void box.offsetWidth;
+            box.classList.add('animate-toast-in');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                container.classList.add('hidden');
+            }, 3200);
+        }
+
+        // =====================================================================
+        // 13. เอฟเฟกต์คอนเฟตติตอนกดโหวต (Canvas)
+        // =====================================================================
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const ctx = confettiCanvas.getContext('2d');
+        let particles = [];
+        let animationFrameId = null;
+
+        function resizeCanvas() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function launchConfetti(originX, originY) {
+            const colors = ['#4f46e5', '#14b8a6', '#f59e0b', '#ec4899', '#6366f1', '#2dd4bf'];
+            for (let i = 0; i < 32; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 3 + Math.random() * 6;
+                particles.push({
+                    x: originX,
+                    y: originY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 3.5,
+                    size: 5 + Math.random() * 5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    alpha: 1,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 12
+                });
+            }
+            if (!animationFrameId) animateConfetti();
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.22;
+                p.vx *= 0.98;
+                p.rotation += p.rotationSpeed;
+                p.alpha -= 0.018;
+
+                if (p.alpha > 0) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.alpha);
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+                    ctx.restore();
+                }
+            });
+            particles = particles.filter(p => p.alpha > 0);
+            if (particles.length > 0) {
+                animationFrameId = requestAnimationFrame(animateConfetti);
+            } else {
+                ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+                animationFrameId = null;
+            }
+        }
+
+        // =====================================================================
+        // 14. เปิดให้ฟังก์ชันเรียกใช้งานจาก HTML onclick ได้ (Module Scope Bridge)
+        // =====================================================================
+        window.copyShareLink = copyShareLink;
+        window.handleAdminButtonClick = handleAdminButtonClick;
+        window.closeAdminLoginModal = closeAdminLoginModal;
+        window.handleAdminLoginSubmit = handleAdminLoginSubmit;
+        window.saveEventTitle = saveEventTitle;
+        window.saveNewAdminPassword = saveNewAdminPassword;
+        window.triggerImageUpload = triggerImageUpload;
+        window.handleDragOver = handleDragOver;
+        window.handleDragLeave = handleDragLeave;
+        window.handleDrop = handleDrop;
+        window.openZoomModal = openZoomModal;
+        window.closeZoomModal = closeZoomModal;
+        window.openEditModal = openEditModal;
+        window.closeEditModal = closeEditModal;
+        window.triggerUploadFromEditModal = triggerUploadFromEditModal;
+        window.applyImageUrlFromEditModal = applyImageUrlFromEditModal;
+        window.revertShirtImage = revertShirtImage;
+        window.handleSaveShirtEdit = handleSaveShirtEdit;
+        window.openConfirmModal = openConfirmModal;
+        window.closeConfirmModal = closeConfirmModal;
+        window.handleVote = handleVote;
+        window.handleCancelVote = handleCancelVote;
+
+        // เริ่มทำงานเมื่อโหลดหน้าเว็บเสร็จ
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
